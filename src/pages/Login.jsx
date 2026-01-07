@@ -1,113 +1,110 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import axios from "axios";
 
-const Login = () => {
+const Login = ({ setUser }) => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
   const navigate = useNavigate();
 
- const handleLogin = async (e) => {
-  e.preventDefault();
-  setLoading(true);
+  useEffect(() => {
+    const stored = localStorage.getItem("user");
+    if (stored) {
+      const loggedInUser = JSON.parse(stored);
+      setUser(loggedInUser);
+      if (loggedInUser.role === "admin") navigate("/admin/dashboard");
+      else navigate("/home");
+    }
+  }, [navigate, setUser]);
 
-  try {
-    const response = await axios.post("http://localhost:5000/api/auth/login", {
-      email: email.trim().toLowerCase(),
-      password: password.trim(),
-    });
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
 
-    const { user, token } = response.data;
+    try {
+      const res = await axios.post("http://localhost:5000/api/auth/login", {
+        email: email.trim().toLowerCase(),
+        password: password.trim(),
+      });
 
-    if (!user) {
-      alert("Login failed. Please try again.");
+      const { user, token } = res.data;
+
+      if (!user || !token) {
+        setError("Invalid server response");
+        return;
+      }
+
+      // ⭐ ADDED: save token separately
+      localStorage.setItem("token", token);
+
+      // existing code (unchanged)
+      const userData = { ...user, token };
+      localStorage.setItem("user", JSON.stringify(userData));
+      setUser(userData);
+      window.dispatchEvent(new Event("authChanged"));
+
+      if (user.role === "admin") navigate("/admin/dashboard");
+      else navigate("/home");
+    } catch (err) {
+      console.error(err);
+      setError(err.response?.data?.message || "Login failed. Try again.");
+    } finally {
       setLoading(false);
-      return;
     }
-
-    if (user.blocked) {
-      alert("Your account has been blocked by admin");
-      setLoading(false);
-      return;
-    }
-
-    localStorage.setItem("user", JSON.stringify({ ...user, token }));
-    window.dispatchEvent(new Event("authChanged"));
-
-    setEmail("");
-    setPassword("");
-
-    if (user.role === "admin") navigate("/admin/dashboard");
-    else navigate("/home");
-
-  } catch (error) {
-    console.error(error);
-    if (error.response && error.response.data?.message) {
-      alert(error.response.data.message);
-    } else {
-      alert("Login failed. Please try again.");
-    }
-  } finally {
-    setLoading(false);
-  }
-};
-
+  };
 
   return (
-    <div className="absolute top-0 left-0 w-full h-full">
-      <img
-        src="https://images.unsplash.com/photo-1507842217343-583bb7270b66"
-        alt="Library background"
-        className="absolute top-0 left-0 w-full h-full object-cover"
-      />
-      <div className="absolute inset-0 bg-black/70"></div>
-      <div className="relative z-10 flex justify-center items-center w-full h-full">
-        <div className="max-w-md w-full bg-white/10 backdrop-blur-xl border border-white/20 rounded-2xl shadow-2xl p-10">
-          <h1 className="text-4xl font-extrabold text-center text-white mb-2">
-            📚 Book Haven
-          </h1>
-          <p className="text-center text-gray-300 mb-8">
-            Sign in to access your library
-          </p>
-          <form onSubmit={handleLogin} className="flex flex-col gap-5">
-            <input
-              type="email"
-              placeholder="Email address"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full p-4 rounded-xl bg-black/40 border border-white/20 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              required
-            />
-            <input
-              type="password"
-              placeholder="Password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full p-4 rounded-xl bg-black/40 border border-white/20 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              required
-            />
-            <button
-              type="submit"
-              disabled={loading}
-              className="mt-2 bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-600 hover:to-green-700 text-white font-bold py-4 rounded-xl shadow-lg transition transform hover:-translate-y-1"
-            >
-              {loading ? "Logging in..." : "Login"}
-            </button>
-          </form>
-          <p className="text-gray-300 mt-6 text-center">
-            Don't have an account?{" "}
-            <Link
-              to="/signup"
-              className="text-emerald-400 font-semibold hover:underline"
-            >
-              Create one
-            </Link>
-          </p>
-        </div>
+    <div
+      className="min-h-screen flex items-center justify-center bg-cover bg-center"
+      style={{
+        backgroundImage:
+          "url('https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w=2070&q=80')",
+      }}
+    >
+      <div className="bg-black/40 absolute inset-0"></div>
+      <div className="relative z-10 w-full max-w-md bg-white/90 p-8 rounded-xl shadow-lg backdrop-blur-md">
+        <h2 className="text-2xl font-bold mb-6 text-center">Login</h2>
+        {error && <p className="text-red-500 mb-4 text-center">{error}</p>}
+        <form onSubmit={handleLogin} className="flex flex-col gap-4">
+          <input
+            type="email"
+            placeholder="Email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="p-3 border rounded-md"
+            required
+          />
+          <input
+            type="password"
+            placeholder="Password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="p-3 border rounded-md"
+            required
+          />
+          <button
+            type="submit"
+            disabled={loading}
+            className="bg-blue-500 text-white p-3 rounded-md"
+          >
+            {loading ? "Logging in..." : "Login"}
+          </button>
+        </form>
+        <p className="text-center mt-4 text-gray-700">
+          Don't have an account?{" "}
+          <Link to="/signup" className="text-blue-500 hover:underline">
+            Register
+          </Link>
+        </p>
       </div>
     </div>
   );
 };
+
+
+
 
 export default Login;

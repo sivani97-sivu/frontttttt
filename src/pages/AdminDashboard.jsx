@@ -1,27 +1,22 @@
 import React, { useState, useEffect } from "react";
 import axios from "axios";
 
-// Replace with your backend URL
 const BASE_URL = "http://localhost:5000/api";
+
+const DEFAULT_BOOK_STATE = {
+  title: "",
+  author: "",
+  ISBN: "",
+  genre: "",
+  publicationYear: "",
+
+  status: "available",
+};
 
 const AdminDashboard = () => {
   const [users, setUsers] = useState([]);
   const [books, setBooks] = useState([]);
-  const [newBook, setNewBook] = useState({
-    title: "",
-    author: "",
-    isbn: "",
-    price: "",
-    rented: false,
-  });
-  const [editingIndex, setEditingIndex] = useState(null);
-  const [editBook, setEditBook] = useState({
-    title: "",
-    author: "",
-    isbn: "",
-    price: "",
-    rented: false,
-  });
+  const [newBook, setNewBook] = useState(DEFAULT_BOOK_STATE);
 
   /* -------------------- Fetch Data -------------------- */
   useEffect(() => {
@@ -29,12 +24,20 @@ const AdminDashboard = () => {
     fetchBooks();
   }, []);
 
+  const getAxiosConfig = () => {
+    const token = localStorage.getItem("token");
+    return token
+      ? { headers: { Authorization: `Bearer ${token.trim()}` } }
+      : {};
+  };
+
   const fetchUsers = async () => {
     try {
-      const res = await axios.get(`${BASE_URL}/users`);
+      const res = await axios.get(`${BASE_URL}/admin/users`, getAxiosConfig());
       setUsers(res.data);
     } catch (err) {
-      console.error("Error fetching users:", err);
+      console.error("Error fetching users:", err.response?.data || err.message);
+      if (err.response?.status === 401) alert("Session expired. Please login again.");
     }
   };
 
@@ -43,97 +46,78 @@ const AdminDashboard = () => {
       const res = await axios.get(`${BASE_URL}/books`);
       setBooks(res.data);
     } catch (err) {
-      console.error("Error fetching books:", err);
+      console.error("Error fetching books:", err.response?.data || err.message);
     }
   };
 
   /* -------------------- User Actions -------------------- */
-  const toggleBlockUser = async (index) => {
+  const toggleBlockUser = async (id) => {
     try {
-      const user = users[index];
-      await axios.put(`${BASE_URL}/users/${user._id}/block`, {
-        blocked: !user.blocked,
-      });
+      const user = users.find((u) => u._id === id);
+      await axios.patch(
+        `${BASE_URL}/admin/users/${id}/block`,
+        { blocked: !user.blocked },
+        getAxiosConfig()
+      );
       fetchUsers();
     } catch (err) {
-      console.error(err);
+      console.error(err.response?.data || err.message);
+      alert("Failed to update user status");
     }
   };
 
-  const deleteUser = async (index) => {
-    if (window.confirm("Delete this user?")) {
-      try {
-        const user = users[index];
-        await axios.delete(`${BASE_URL}/users/${user._id}`);
-        fetchUsers();
-      } catch (err) {
-        console.error(err);
-      }
+  const deleteUser = async (id) => {
+    if (!window.confirm("Delete this user?")) return;
+    try {
+      await axios.delete(`${BASE_URL}/admin/users/${id}`, getAxiosConfig());
+      fetchUsers();
+    } catch (err) {
+      console.error(err.response?.data || err.message);
+      alert("Failed to delete user");
     }
   };
 
   /* -------------------- Book Actions -------------------- */
-  const toggleRental = async (index) => {
+  const toggleRental = async (id) => {
     try {
-      const book = books[index];
-      await axios.put(`${BASE_URL}/books/${book._id}/toggleRental`);
+      const book = books.find((b) => b._id === id);
+      if (book.status === "available") {
+        await axios.post(`${BASE_URL}/books/rent/${id}`, {}, getAxiosConfig());
+      } else {
+        await axios.post(`${BASE_URL}/books/return/${id}`, {}, getAxiosConfig());
+      }
       fetchBooks();
     } catch (err) {
-      console.error(err);
+      console.error(err.response?.data || err.message);
+      alert("Failed to toggle book status");
     }
   };
 
-  const startEditBook = (index) => {
-    setEditingIndex(index);
-    setEditBook({ ...books[index] });
-  };
-
-  const cancelEdit = () => {
-    setEditingIndex(null);
-    setEditBook({
-      title: "",
-      author: "",
-      isbn: "",
-      price: "",
-      rented: false,
-    });
-  };
-
-  const saveEditBook = async () => {
+  const deleteBook = async (id) => {
+    if (!window.confirm("Are you sure you want to delete this book?")) return;
     try {
-      if (editingIndex !== null) {
-        const book = books[editingIndex];
-        await axios.put(`${BASE_URL}/books/${book._id}`, editBook);
-        fetchBooks();
-        cancelEdit();
-      }
+      await axios.delete(`${BASE_URL}/books/${id}`, getAxiosConfig());
+      fetchBooks();
     } catch (err) {
-      console.error(err);
-    }
-  };
-
-  const deleteBook = async (index) => {
-    if (window.confirm("Are you sure you want to delete this book?")) {
-      try {
-        const book = books[index];
-        await axios.delete(`${BASE_URL}/books/${book._id}`);
-        fetchBooks();
-        if (editingIndex === index) cancelEdit();
-      } catch (err) {
-        console.error(err);
-      }
+      console.error(err.response?.data || err.message);
+      alert("Failed to delete book");
     }
   };
 
   const addBook = async (e) => {
     e.preventDefault();
+    if (!newBook.title || !newBook.author || !newBook.genre) {
+      alert("Title, Author and Genre are required");
+      return;
+    }
+
     try {
-      const bookToAdd = { ...newBook, price: newBook.price || "0.00" };
-      await axios.post(`${BASE_URL}/books`, bookToAdd);
+      await axios.post(`${BASE_URL}/books`, newBook, getAxiosConfig());
+      setNewBook(DEFAULT_BOOK_STATE);
       fetchBooks();
-      setNewBook({ title: "", author: "", isbn: "", price: "", rented: false });
     } catch (err) {
-      console.error(err);
+      console.error(err.response?.data || err.message);
+      alert("Failed to add book");
     }
   };
 
@@ -147,60 +131,94 @@ const AdminDashboard = () => {
       }}
     >
       <div className="absolute inset-0 bg-black/60"></div>
-
       <div className="relative z-10">
-        <h1 className="text-4xl md:text-5xl font-bold text-white mb-2 text-center drop-shadow-lg">
+        <h1 className="text-4xl md:text-5xl font-bold text-white mb-2 text-center">
           📚 Admin Dashboard
         </h1>
-        <p className="text-center text-gray-300 mb-8 text-lg">
-          Manage users, books, and system settings
-        </p>
 
         {/* ================= USERS ================= */}
-        <div className="bg-white/10 backdrop-blur-xl border border-white/20 rounded-2xl shadow-2xl p-6 mb-8">
-          <h2 className="text-2xl font-bold text-white mb-6 pb-3 border-b border-white/20">
-            👥 Users Management
-          </h2>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left min-w-full">
+        <div className="bg-white/10 backdrop-blur-xl rounded-2xl p-6 mb-8">
+          <h2 className="text-2xl font-bold text-white mb-4">👥 Users</h2>
+          {users.length === 0 ? (
+            <p className="text-gray-400">No users found</p>
+          ) : (
+            <table className="w-full min-w-full text-left">
               <thead>
                 <tr className="bg-white/20 text-white">
-                  <th className="p-4 font-semibold">Name</th>
-                  <th className="p-4 font-semibold">Email</th>
-                  <th className="p-4 font-semibold">Status</th>
-                  <th className="p-4 font-semibold">Actions</th>
+                  <th className="p-3">Name</th>
+                  <th className="p-3">Email</th>
+                  <th className="p-3">Status</th>
+                  <th className="p-3">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {users.map((u, i) => (
-                  <tr key={i} className="border-b border-white/10 hover:bg-white/5">
-                    <td className="p-4 text-white font-medium">{u.name}</td>
-                    <td className="p-4 text-gray-300">{u.email}</td>
-                    <td className="p-4">
-                      <span
-                        className={`px-3 py-1.5 rounded-full text-sm font-medium ${
-                          u.blocked
-                            ? "bg-red-500/30 text-red-300 border border-red-400/50"
-                            : "bg-emerald-500/30 text-emerald-300 border border-emerald-400/50"
-                        }`}
-                      >
-                        {u.blocked ? "🚫 Blocked" : "✅ Active"}
-                      </span>
+                {users.map((u) => (
+                  <tr key={u._id} className="border-b border-white/10">
+                    <td className="p-3 text-white">{u.name}</td>
+                    <td className="p-3 text-white">{u.email}</td>
+                    <td className="p-3 text-white">
+                      {u.blocked ? "🚫 Blocked" : "✅ Active"}
                     </td>
-                    <td className="p-4 flex gap-3">
+                    <td className="p-3 flex gap-2">
                       <button
-                        onClick={() => toggleBlockUser(i)}
-                        className={`px-4 py-2 rounded-xl font-semibold transition ${
-                          u.blocked
-                            ? "bg-emerald-500 hover:bg-emerald-600 text-white"
-                            : "bg-amber-500 hover:bg-amber-600 text-white"
-                        }`}
+                        onClick={() => toggleBlockUser(u._id)}
+                        className={`px-3 py-1 rounded ${
+                          u.blocked ? "bg-green-600" : "bg-yellow-500"
+                        } hover:opacity-90 transition`}
                       >
                         {u.blocked ? "Unblock" : "Block"}
                       </button>
                       <button
-                        onClick={() => deleteUser(i)}
-                        className="px-4 py-2 bg-red-500/80 hover:bg-red-600 text-white rounded-xl font-semibold transition"
+                        onClick={() => deleteUser(u._id)}
+                        className="bg-red-500 px-3 py-1 rounded hover:bg-red-600 transition"
+                      >
+                        Delete
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        {/* ================= BOOKS ================= */}
+        <div className="bg-white/10 backdrop-blur-xl rounded-2xl p-6 mb-8">
+          <h2 className="text-2xl font-bold text-white mb-4">📚 Books Management</h2>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-full text-left">
+              <thead>
+                <tr className="bg-white/20 text-white">
+                  <th className="p-3">Title</th>
+                  <th className="p-3">Author</th>
+                  <th className="p-3">ISBN</th>
+                  <th className="p-3">Genre</th>
+                  <th className="p-3">Year</th>
+                  <th className="p-3">Status</th>
+                  <th className="p-3">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {books.map((b) => (
+                  <tr key={b._id} className="border-b border-white/10">
+                    <td className="p-3 text-white">{b.title}</td>
+                    <td className="p-3 text-white">{b.author}</td>
+                    <td className="p-3 text-white">{b.ISBN || "-"}</td>
+                    <td className="p-3 text-white">{b.genre}</td>
+                    <td className="p-3 text-white">{b.publicationYear || "-"}</td>
+                    <td className="p-3 text-white">
+                      {b.status === "rented" ? "📖 Rented" : "📚 Available"}
+                    </td>
+                    <td className="p-3 flex gap-2">
+                      <button
+                        onClick={() => toggleRental(b._id)}
+                        className="bg-emerald-600 hover:bg-emerald-700 px-3 py-1 rounded text-white transition-colors"
+                      >
+                        Toggle
+                      </button>
+                      <button
+                        onClick={() => deleteBook(b._id)}
+                        className="bg-red-600 hover:bg-red-700 px-3 py-1 rounded text-white transition-colors"
                       >
                         Delete
                       </button>
@@ -212,207 +230,63 @@ const AdminDashboard = () => {
           </div>
         </div>
 
-        {/* ================= BOOKS ================= */}
-        <div className="bg-white/10 backdrop-blur-xl border border-white/20 rounded-2xl shadow-2xl p-6 mb-8">
-          <h2 className="text-2xl font-bold text-white mb-6 pb-3 border-b border-white/20">
-            📚 Books Management
-          </h2>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left min-w-full">
-              <thead>
-                <tr className="bg-white/20 text-white">
-                  <th className="p-4 font-semibold">Title</th>
-                  <th className="p-4 font-semibold">Author</th>
-                  <th className="p-4 font-semibold">ISBN</th>
-                  <th className="p-4 font-semibold">Price ($)</th>
-                  <th className="p-4 font-semibold">Status</th>
-                  <th className="p-4 font-semibold">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {books.map((b, i) => (
-                  <tr key={i} className="border-b border-white/10 hover:bg-white/5">
-                    <td className="p-4 text-white font-medium">
-                      {editingIndex === i ? (
-                        <input
-                          type="text"
-                          value={editBook.title}
-                          onChange={(e) =>
-                            setEditBook({ ...editBook, title: e.target.value })
-                          }
-                          className="w-full bg-white/20 border border-white/30 text-white rounded-lg px-3 py-2"
-                        />
-                      ) : (
-                        b.title
-                      )}
-                    </td>
-                    <td className="p-4 text-gray-300">
-                      {editingIndex === i ? (
-                        <input
-                          type="text"
-                          value={editBook.author}
-                          onChange={(e) =>
-                            setEditBook({ ...editBook, author: e.target.value })
-                          }
-                          className="w-full bg-white/20 border border-white/30 text-white rounded-lg px-3 py-2"
-                        />
-                      ) : (
-                        b.author
-                      )}
-                    </td>
-                    <td className="p-4 text-gray-300">
-                      {editingIndex === i ? (
-                        <input
-                          type="text"
-                          value={editBook.isbn}
-                          onChange={(e) =>
-                            setEditBook({ ...editBook, isbn: e.target.value })
-                          }
-                          className="w-full bg-white/20 border border-white/30 text-white rounded-lg px-3 py-2"
-                        />
-                      ) : (
-                        b.isbn
-                      )}
-                    </td>
-                    <td className="p-4">
-                      {editingIndex === i ? (
-                        <input
-                          type="number"
-                          value={editBook.price}
-                          onChange={(e) =>
-                            setEditBook({ ...editBook, price: e.target.value })
-                          }
-                          className="w-28 bg-white/20 border border-white/30 text-white rounded-lg px-3 py-2"
-                        />
-                      ) : (
-                        `$${b.price}`
-                      )}
-                    </td>
-                    <td className="p-4">
-                      <span
-                        className={`px-3 py-1.5 rounded-full text-sm font-medium ${
-                          b.rented
-                            ? "bg-red-500/30 text-red-300 border border-red-400/50"
-                            : "bg-emerald-500/30 text-emerald-300 border border-emerald-400/50"
-                        }`}
-                      >
-                        {b.rented ? "📖 Rented" : "📚 Available"}
-                      </span>
-                    </td>
-                    <td className="p-4 flex gap-2">
-                      {editingIndex === i ? (
-                        <>
-                          <button
-                            onClick={saveEditBook}
-                            className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg font-medium transition"
-                          >
-                            Save
-                          </button>
-                          <button
-                            onClick={cancelEdit}
-                            className="px-3 py-1.5 bg-gray-500 hover:bg-gray-600 text-white rounded-lg font-medium transition"
-                          >
-                            Cancel
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <button
-                            onClick={() => toggleRental(i)}
-                            className="px-3 py-1.5 bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-white rounded-lg font-medium transition"
-                          >
-                            Toggle
-                          </button>
-                          <button
-                            onClick={() => startEditBook(i)}
-                            className="px-3 py-1.5 bg-blue-500 hover:bg-blue-600 text-white rounded-lg font-medium transition"
-                          >
-                            Edit
-                          </button>
-                          <button
-                            onClick={() => deleteBook(i)}
-                            className="px-3 py-1.5 bg-red-500 hover:bg-red-600 text-white rounded-lg font-medium transition"
-                          >
-                            Delete
-                          </button>
-                        </>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
         {/* ================= ADD BOOK ================= */}
-        <div className="bg-white/10 backdrop-blur-xl border border-white/20 rounded-2xl shadow-2xl p-6">
-          <h2 className="text-2xl font-bold text-white mb-6 pb-3 border-b border-white/20">
-            ➕ Add New Book
-          </h2>
+        <div className="bg-white/10 backdrop-blur-xl rounded-2xl p-6">
+          <h2 className="text-2xl font-bold text-white mb-4">➕ Add New Book</h2>
           <form
             onSubmit={addBook}
             className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4"
           >
             <input
-              placeholder="Book Title"
-              className="bg-white/20 border border-white/30 text-white rounded-xl px-4 py-3 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              placeholder="Title *"
               value={newBook.title}
-              onChange={(e) =>
-                setNewBook({ ...newBook, title: e.target.value })
-              }
+              onChange={(e) => setNewBook({ ...newBook, title: e.target.value })}
+              className="bg-white/20 text-white p-3 rounded placeholder-white/50"
               required
             />
             <input
-              placeholder="Author"
-              className="bg-white/20 border border-white/30 text-white rounded-xl px-4 py-3 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              placeholder="Author *"
               value={newBook.author}
-              onChange={(e) =>
-                setNewBook({ ...newBook, author: e.target.value })
-              }
+              onChange={(e) => setNewBook({ ...newBook, author: e.target.value })}
+              className="bg-white/20 text-white p-3 rounded placeholder-white/50"
               required
             />
             <input
               placeholder="ISBN"
-              className="bg-white/20 border border-white/30 text-white rounded-xl px-4 py-3 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              value={newBook.isbn}
-              onChange={(e) =>
-                setNewBook({ ...newBook, isbn: e.target.value })
-              }
+              value={newBook.ISBN}
+              onChange={(e) => setNewBook({ ...newBook, ISBN: e.target.value })}
+              className="bg-white/20 text-white p-3 rounded placeholder-white/50"
+            />
+            <input
+              placeholder="Genre *"
+              value={newBook.genre}
+              onChange={(e) => setNewBook({ ...newBook, genre: e.target.value })}
+              className="bg-white/20 text-white p-3 rounded placeholder-white/50"
               required
             />
             <input
+              placeholder="Image URL"
+              value={newBook.image || ""}
+              onChange={(e) => setNewBook({ ...newBook, image: e.target.value })}
+              className="bg-white/20 text-white p-3 rounded placeholder-white/50"
+           />
+            <input
               type="number"
-              placeholder="Price ($)"
-              className="bg-white/20 border border-white/30 text-white rounded-xl px-4 py-3 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-              value={newBook.price}
+              placeholder="Publication Year"
+              value={newBook.publicationYear}
               onChange={(e) =>
-                setNewBook({ ...newBook, price: e.target.value })
+                setNewBook({ ...newBook, publicationYear: e.target.value })
               }
-              required
+              className="bg-white/20 text-white p-3 rounded placeholder-white/50"
             />
-            <button className="bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-white font-bold rounded-xl px-4 py-3 transition transform hover:scale-105">
+
+            <button
+              type="submit"
+              className="lg:col-span-5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold p-3 rounded transition-colors"
+            >
               Add Book
             </button>
           </form>
-        </div>
-
-        {/* ================= STATS ================= */}
-        <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="bg-white/10 backdrop-blur-xl border border-white/20 rounded-xl p-5 text-center">
-            <div className="text-3xl font-bold text-white">{users.length}</div>
-            <div className="text-gray-300 mt-1">Total Users</div>
-          </div>
-          <div className="bg-white/10 backdrop-blur-xl border border-white/20 rounded-xl p-5 text-center">
-            <div className="text-3xl font-bold text-white">{books.length}</div>
-            <div className="text-gray-300 mt-1">Total Books</div>
-          </div>
-          <div className="bg-white/10 backdrop-blur-xl border border-white/20 rounded-xl p-5 text-center">
-            <div className="text-3xl font-bold text-white">
-              {books.filter((b) => b.rented).length}
-            </div>
-            <div className="text-gray-300 mt-1">Books Rented</div>
-          </div>
         </div>
       </div>
     </div>

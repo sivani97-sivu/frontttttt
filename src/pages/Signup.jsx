@@ -12,7 +12,6 @@ const Signup = () => {
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [termsAccepted, setTermsAccepted] = useState(false);
-  const [loading, setLoading] = useState(false);
 
   const navigate = useNavigate();
 
@@ -24,40 +23,34 @@ const Signup = () => {
       return;
     }
 
-    setLoading(true);
-
     try {
-      // Call backend API
-      const response = await axios.post("http://localhost:5000/api/auth/register", {
-  name: name.trim(),
-  place: place.trim(),
-  age: age.trim(),
-  email: email.trim().toLowerCase(),
-  education: education.trim(),
-  contactDetails: contactDetails.trim(),
-  phone: phone.trim(),
-  password: password.trim(),
-  role: "user",
-});
+      // send signup data to backend
+      const res = await axios.post("http://localhost:5000/api/auth/register", {
+        name,
+        place,
+        age,
+        email,
+        education,
+        contactDetails,
+        phone,
+        password,
+      });
 
+      const { token, user: createdUser } = res.data;
 
-      const newUser = response.data; // backend should return user + token
+      // Combine token with user object
+      const userWithToken = { ...createdUser, token };
 
-      // Save user to localStorage for frontend state
-      localStorage.setItem("user", JSON.stringify(newUser));
+      // Save user in localStorage
+      localStorage.setItem("user", JSON.stringify(userWithToken));
+
+      // Trigger App state update
       window.dispatchEvent(new Event("authChanged"));
 
-      alert("Signup successful!");
+      // navigate to home page
       navigate("/home");
-    } catch (error) {
-      console.error(error);
-      if (error.response && error.response.data?.message) {
-        alert(error.response.data.message);
-      } else {
-        alert("Signup failed. Please try again.");
-      }
-    } finally {
-      setLoading(false);
+    } catch (err) {
+      alert(err.response?.data?.message || "Signup failed");
     }
   };
 
@@ -73,7 +66,6 @@ const Signup = () => {
       }}
     >
       <div className="absolute inset-0 bg-black/70"></div>
-
       <div className="relative z-10 flex justify-center items-center w-full h-full px-4">
         <div className="max-w-lg w-full bg-white/10 backdrop-blur-xl border border-white/20 rounded-2xl shadow-2xl p-10 max-h-[90vh] overflow-y-auto">
           <h1 className="text-4xl font-extrabold text-center text-white mb-2">
@@ -95,17 +87,11 @@ const Signup = () => {
 
             <label className="flex items-start gap-2 text-gray-300 text-sm">
               <input type="checkbox" checked={termsAccepted} onChange={(e) => setTermsAccepted(e.target.checked)} className="mt-1 accent-emerald-500" required />
-              <span>
-                I agree to the terms and conditions. If a book is damaged or not returned, a fine will be charged.
-              </span>
+              <span>I agree to the terms and conditions. If a book is damaged or not returned, a fine will be charged.</span>
             </label>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="mt-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-4 rounded-xl shadow-lg transition transform hover:-translate-y-1"
-            >
-              {loading ? "Creating Account..." : "Create Account"}
+            <button type="submit" className="mt-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-4 rounded-xl shadow-lg transition transform hover:-translate-y-1">
+              Create Account
             </button>
           </form>
 
@@ -125,14 +111,8 @@ const Signup = () => {
           border: 1px solid rgba(255,255,255,0.2);
           color: white;
         }
-        .inputStyle::placeholder {
-          color: #cbd5e1;
-        }
-        .inputStyle:focus {
-          outline: none;
-          border-color: #10b981;
-          box-shadow: 0 0 0 2px rgba(16,185,129,0.5);
-        }
+        .inputStyle::placeholder { color: #cbd5e1; }
+        .inputStyle:focus { outline: none; border-color: #10b981; box-shadow: 0 0 0 2px rgba(16,185,129,0.5); }
       `}</style>
     </div>
   );
